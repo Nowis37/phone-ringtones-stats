@@ -25,10 +25,11 @@ YES_NO = ("yes", "no")
 PLANS = ("weekly", "yearly", "lifetime", "monthly")
 # What opened the offer (`paywall_shown`, and since 1.4 the purchase it led to).
 REASONS = ("general", "sound", "bestPart", "speed", "reverb", "loop", "color", "style", "onboarding",
-           "welcomeSkipped")
+           "welcomeSkipped", "alarm")
 # The app's screens (Analytics.Screen). The console reads these values: never rename one.
 SCREENS = ("onboarding", "home", "library", "settings", "sounds", "editor", "best_part", "ad_gate",
-           "limit", "ready", "install", "paywall", "contact", "privacy", "story", "qr")
+           "limit", "ready", "install", "paywall", "contact", "privacy", "story", "qr",
+           "alarm")
 # The app's built-in sounds (BuiltInSound). Never rename one: the console reads them.
 SOUNDS = ("ukulele", "good-mood", "menu", "hardstyle", "vibraphone", "bells", "rhodes", "crystals",
           "wah-wah", "baroque", "dawn", "chimes", "music-box", "pixel", "neon", "turkish-march",
@@ -96,7 +97,10 @@ EVENTS: dict[str, dict[str, Any]] = {
                          "bass": ("off", "light", "strong"), "optimized": YES_NO,
                          "sound": SOUND, "duration": int,
                          # 1.3: a sound set straight from its bell, without the editor.
-                         "quick": YES_NO},
+                         "quick": YES_NO,
+                         # 1.5: from the share sheet of Photos or Files, made in the
+                         # extension (Premium) or in the app's editor it handed to.
+                         "share": YES_NO},
     "ringtone_installed": {},
     # 1.4: whether the ad had been loaded ahead, while the person edited.
     "ad_watched": {"preloaded": YES_NO},
@@ -191,6 +195,16 @@ EVENTS: dict[str, dict[str, Any]] = {
     "notification_switched": {"on": YES_NO},
     # 1.4: Settings › "J'ai un code" opened Apple's sheet for offer codes.
     "offer_code_opened": {},
+    # 1.5: "Phone Ringtones" chosen in the share sheet of Photos or Files, and
+    # how it ended: a ringtone made there (Premium), the file handed to the
+    # app's editor (free, or before iOS 26), a Premium user who asked for the
+    # app's settings, closed, or a file that could not be read. Reported by the
+    # app at its next opening: an extension sends nothing itself.
+    "share_extension": {"outcome": ("created", "handed", "more", "cancelled", "failed"),
+                        "source": ("video", "audio"), "premium": YES_NO},
+    # 1.5: a ringtone set as a wake-up alarm (Premium, iOS 26.1+, AlarmKit):
+    # where the sheet was opened, whether it repeats, and what iOS answered.
+    "alarm_set": {"result": ("set", "denied", "failed"), "repeats": YES_NO, "from": ("library", "ready", "alarms")},
 }
 
 MAX_EVENTS_PER_BATCH = 200

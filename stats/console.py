@@ -57,6 +57,8 @@ LABELS = {
     "notification_opened": "Notification : touchée",
     "notification_switched": "Notification : interrupteur des Réglages",
     "offer_code_opened": "Code d'offre : fenêtre ouverte",
+    "share_extension": "Partage depuis Photos ou Fichiers (extension)",
+    "alarm_set": "Réveil : programmé (ou refusé)",
 }
 
 STYLE = """

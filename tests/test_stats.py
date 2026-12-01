@@ -645,3 +645,19 @@ def test_a_failed_catalogue_fetch_is_retried_within_minutes(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", refuse)
     sounds._refresh()
     assert time.time() - sounds.fetched > 3600 - 120
+
+
+def test_the_share_extension_of_1_5_is_kept(client, store):
+    """1.5: how a visit to the share extension ended, and a ringtone made from
+    it; unknown values are dropped."""
+    device = str(uuid.uuid4())
+    client.post("/v1/events", json=batch(device,
+        {"name": "share_extension", "props": {"outcome": "created", "source": "video", "premium": "yes"}},
+        {"name": "share_extension", "props": {"outcome": "deleted", "source": "photo"}},
+        {"name": "ringtone_created", "props": {"share": "yes", "source": "audio"}},
+        {"name": "ringtone_created", "props": {"share": "maybe"}}))
+    assert store.query("select name, props from events order by id") == [
+        ("share_extension", '{"outcome": "created", "premium": "yes", "source": "video"}'),
+        ("share_extension", "{}"),
+        ("ringtone_created", '{"share": "yes", "source": "audio"}'),
+        ("ringtone_created", "{}")]
