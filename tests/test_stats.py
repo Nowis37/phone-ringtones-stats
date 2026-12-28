@@ -661,3 +661,20 @@ def test_the_share_extension_of_1_5_is_kept(client, store):
         ("share_extension", "{}"),
         ("ringtone_created", '{"share": "yes", "source": "audio"}'),
         ("ringtone_created", "{}")]
+
+
+def test_why_an_ad_did_not_come(client, store):
+    """1.5.1: the real reason and the ad network, both from closed lists."""
+    device = str(uuid.uuid4())
+    client.post("/v1/events", json=batch(device,
+        {"name": "ad_unavailable", "props": {"why": "consent"}},
+        {"name": "ad_unavailable", "props": {"why": "interrupted", "network": "unity"}},
+        {"name": "ad_unavailable", "props": {"why": "not_shown", "network": "someone"}},
+        {"name": "ad_gate_left", "props": {"at": "unreachable", "how": "closed"}},
+        {"name": "ad_watched", "props": {"preloaded": "no", "network": "liftoff", "late": "yes"}}))
+    assert store.query("select name, props from events order by id") == [
+        ("ad_unavailable", '{"why": "consent"}'),
+        ("ad_unavailable", '{"network": "unity", "why": "interrupted"}'),
+        ("ad_unavailable", '{"why": "not_shown"}'),
+        ("ad_gate_left", '{"at": "unreachable", "how": "closed"}'),
+        ("ad_watched", '{"late": "yes", "network": "liftoff", "preloaded": "no"}')]

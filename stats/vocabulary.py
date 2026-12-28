@@ -27,6 +27,7 @@ PLANS = ("weekly", "yearly", "lifetime", "monthly")
 REASONS = ("general", "sound", "bestPart", "speed", "reverb", "loop", "color", "style", "onboarding",
            "welcomeSkipped", "alarm")
 # The app's screens (Analytics.Screen). The console reads these values: never rename one.
+AD_NETWORKS = ("google", "unity", "liftoff", "pangle", "mintegral", "other")
 SCREENS = ("onboarding", "home", "library", "settings", "sounds", "editor", "best_part", "ad_gate",
            "limit", "ready", "install", "paywall", "contact", "privacy", "story", "qr",
            "alarm")
@@ -103,7 +104,8 @@ EVENTS: dict[str, dict[str, Any]] = {
                          "share": YES_NO},
     "ringtone_installed": {},
     # 1.4: whether the ad had been loaded ahead, while the person edited.
-    "ad_watched": {"preloaded": YES_NO},
+    # 1.5.1: the network that sent it, and a reward that came after the ad closed.
+    "ad_watched": {"preloaded": YES_NO, "network": AD_NETWORKS, "late": YES_NO},
     # 1.4.3: the answer to Apple's tracking prompt, asked once just before the
     # first ad. "not_determined": iOS did not show it, asked again next time.
     "tracking_answered": {"status": ("authorized", "denied", "restricted", "not_determined")},
@@ -167,9 +169,12 @@ EVENTS: dict[str, dict[str, Any]] = {
     "crash_reported": {"screen": SCREENS},
     # 1.4: a creation blocked because no ad came (Google had none, or no
     # network), or the ad closed before its end. What an eCPM floor would cost.
-    "ad_unavailable": {"why": ("no_fill", "offline", "interrupted")},
+    # Before 1.5.1, "no_fill" also covered every failed load: not comparable.
+    "ad_unavailable": {"why": ("no_fill", "offline", "interrupted", "consent", "network", "timeout", "other",
+                               "not_shown"),
+                       "network": AD_NETWORKS},
     # 1.4: the ad gate closed without the ad, and where it was then.
-    "ad_gate_left": {"at": ("offer", "loading", "watching", "no_fill", "offline", "interrupted", "thanked",
+    "ad_gate_left": {"at": ("offer", "loading", "watching", "no_fill", "offline", "unreachable", "interrupted", "thanked",
                             "same_friend"),
                      "how": ("closed", "premium")},
     # 1.4, word of mouth: the app's link to a friend by Messages (a ringtone
