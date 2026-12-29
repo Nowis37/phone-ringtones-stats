@@ -18,6 +18,7 @@ from pathlib import Path
 
 RETENTION_SECONDS = 395 * 24 * 3600  # 13 months
 PURGE_EVERY = 24 * 3600
+PLATFORMS = ("ios", "android")
 
 # Unknown event names kept for the console: shaped like a name, a few hundred.
 DROPPED_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -29,7 +30,8 @@ create table if not exists devices (
     first_seen integer not null,
     last_seen integer not null,
     app text, os text, model text, lang text, country text,
-    is_test integer not null default 0
+    is_test integer not null default 0,
+    platform text not null default 'ios'
 );
 create table if not exists events (
     id integer primary key,
@@ -56,17 +58,20 @@ class Store:
         self.db.execute("pragma journal_mode=wal")
         self.db.execute("pragma foreign_keys=on")
         self.db.executescript(SCHEMA)
+        # A database from before the Android app: everything in it came from an iPhone.
+        if "platform" not in {column[1] for column in self.db.execute("pragma table_info(devices)")}:
+            self.db.execute("alter table devices add column platform text not null default 'ios'")
 
     def record(self, device: str, envelope: dict, events: list[tuple[str, int, dict]],
                dropped: list[str], now: int | None = None) -> None:
         now = now or int(time.time())
         with self._lock, self._transaction():
             self.db.execute(
-                """insert into devices (id, first_seen, last_seen, app, os, model, lang, country, is_test)
-                   values (:id, :now, :now, :app, :os, :model, :lang, :country, :test)
+                """insert into devices (id, first_seen, last_seen, app, os, model, lang, country, is_test, platform)
+                   values (:id, :now, :now, :app, :os, :model, :lang, :country, :test, :platform)
                    on conflict (id) do update set last_seen = :now, app = :app, os = :os, model = :model,
                        lang = :lang, country = coalesce(:country, devices.country), is_test = :test""",
-                {"id": device, "now": now, **envelope},
+                {"id": device, "now": now, "platform": "ios", **envelope},
             )
             self.db.executemany(
                 "insert into events (device, name, at, props) values (?, ?, ?, ?)",

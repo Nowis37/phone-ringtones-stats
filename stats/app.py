@@ -2,8 +2,9 @@
 
 POST   /v1/events            a batch from one device (closed vocabulary, see vocabulary.py)
 DELETE /v1/devices/{id}      "Effacer mes statistiques" in the app's settings
-GET    /console              the dashboard, behind ADMIN_TOKEN (HTTP Basic, any user name)
-GET    /v1/console.json      the same numbers as JSON, for the shared console on api.getsaute.com,
+GET    /console              the dashboard, behind ADMIN_TOKEN (HTTP Basic, any user name);
+                             ?platform=ios or android for one of the two apps, both without it
+GET    /v1/console.json      the same numbers as JSON (?platform= too), for the shared console on api.getsaute.com,
                              behind CONSOLE_TOKEN (Bearer)
 GET    /health               for the container
 """
@@ -21,7 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from . import console, metrics
-from .store import RETENTION_SECONDS, Store
+from .store import PLATFORMS, RETENTION_SECONDS, Store
 from .vocabulary import EVENTS, MAX_EVENTS_PER_BATCH, clean
 
 UUID = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
@@ -32,6 +33,9 @@ SHAPES = {
     "model": re.compile(r"^(iPhone|iPad|iPod)\d{1,2},\d{1,2}$|^arm64$|^x86_64$"),
     "lang": re.compile(r"^[a-z]{2}$"),
 }
+# An Android phone's own name for its hardware: "samsung SM-S948B", "Google Pixel 9 Pro".
+# Set by the maker, not by the person.
+ANDROID_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.()+/-]{0,47}$")
 MAX_CLOCK_SKEW = 7 * 86400
 # The app sends 200 events at most, about 40 KB.
 MAX_BODY_BYTES = 256 * 1024
@@ -89,6 +93,11 @@ def create_app(store: Store | None = None, admin_token: str | None = None,
             raise HTTPException(400)
         envelope = {k: (v if isinstance(v := body.get(k), str) and rule.match(v) else None)
                     for k, rule in SHAPES.items()}
+        # The iPhone app says nothing: absent (or unknown) is an iPhone, so the apps already
+        # on sale need no update.
+        envelope["platform"] = "android" if body.get("platform") == "android" else "ios"
+        if envelope["platform"] == "android" and isinstance(model := body.get("model"), str):
+            envelope["model"] = model if ANDROID_MODEL.match(model) else None
         envelope["test"] = 1 if body.get("test") is True else 0
         country = country.upper()
         # XX and T1 are Cloudflare's placeholders (unknown, Tor), not countries.
@@ -116,11 +125,13 @@ def create_app(store: Store | None = None, admin_token: str | None = None,
         return Response(status_code=204)
 
     @app.get("/console", response_class=HTMLResponse, dependencies=[Depends(admin)])
-    def dashboard(tests: int = 0) -> str:
-        return console.render(metrics.compute(store, include_tests=bool(tests)), include_tests=bool(tests))
+    def dashboard(tests: int = 0, platform: str = "") -> str:
+        platform = platform if platform in PLATFORMS else ""
+        numbers = metrics.compute(store, include_tests=bool(tests), platform=platform)
+        return console.render(numbers, include_tests=bool(tests), platform=platform)
 
     @app.get("/v1/console.json")
-    def console_json(tests: int = 0, hours_back: int = 0,
+    def console_json(tests: int = 0, hours_back: int = 0, platform: str = "",
                      authorization: str = Header(default="")) -> JSONResponse:
         given = authorization.removeprefix("Bearer ").strip()
         if not reader or not secrets.compare_digest(given.encode(), reader.encode()):
@@ -129,8 +140,10 @@ def create_app(store: Store | None = None, admin_token: str | None = None,
         # zoom out to months and years.
         # `hours_back`: the console's ‹ under « Heure », 48 hours per step,
         # no further back than the store keeps.
-        numbers = metrics.compute(store, include_tests=bool(tests), days=RETENTION_DAYS,
+        platform = platform if platform in PLATFORMS else ""
+        numbers = metrics.compute(store, include_tests=bool(tests), days=RETENTION_DAYS, platform=platform,
                                   hours_back=max(0, min(hours_back, RETENTION_DAYS // 2)))
+        numbers["platform"] = platform
         numbers["retention"] = {str(n): list(pair) for n, pair in numbers["retention"].items()}
         numbers["collected"] = {name: name in EVENTS for name in AWAITED}
         numbers["vocabulary"] = sorted(EVENTS)

@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from datetime import time as clock
 from zoneinfo import ZoneInfo
 
-from .store import Store
+from .store import PLATFORMS, Store
 
 DAY = 86400
 WEEK = 7 * DAY
@@ -126,11 +126,14 @@ def word_of_mouth(apps: dict[str, str | None], created: list[tuple], shared: lis
 
 
 def compute(store: Store, include_tests: bool = False, now: int | None = None, days: int = 30,
-            hours_back: int = 0) -> dict:
+            hours_back: int = 0, platform: str = "") -> dict:
     """Everything the console shows. `days` is how far back the day-by-day series go;
-    `hours_back` moves the 48 hours that many windows of 48 hours into the past."""
+    `hours_back` moves the 48 hours that many windows of 48 hours into the past;
+    `platform` keeps one of the two apps, both without it."""
     now = now or int(time.time())
-    test = "" if include_tests else "and d.is_test = 0"
+    # From the closed list only: it is written into the queries.
+    app = f"and d.platform = '{platform}'" if platform in PLATFORMS else ""
+    test = app if include_tests else f"and d.is_test = 0 {app}"
     devices = store.query(f"select id, first_seen, last_seen from devices d where 1=1 {test}")
     ids = {d[0] for d in devices}
     opened = store.query(
@@ -292,6 +295,10 @@ def compute(store: Store, include_tests: bool = False, now: int | None = None, d
         f"where e.name = 'welcome_survey' {test} order by e.at")}
     survey = {key: Counter(a[key] for a in answers.values() if key in a).most_common() for key in ("heard", "age")}
 
+    # iOS 17 and Android 17, 1.0 (1) and 1.0 (1), are not the same: Android's say so.
+    def named(column: str) -> str:
+        return f"case d.platform when 'android' then 'Android ' else '' end || {column}"
+
     def top(column: str) -> list[tuple]:
         return store.query(
             f"select coalesce({column}, '?'), count(*) from devices d where 1=1 {test} "
@@ -330,11 +337,12 @@ def compute(store: Store, include_tests: bool = False, now: int | None = None, d
         "hours_back": max(0, hours_back),
         "features": features,
         "details": details,
-        "os": top("substr(os, 1, instr(os || '.', '.') - 1)"),
+        "os": top(named("substr(os, 1, instr(os || '.', '.') - 1)")),
         "country": top("country"),
         "lang": top("lang"),
-        "app": top("app"),
+        "app": top(named("app")),
         "model": top("model"),
+        "platforms": top("platform"),
         "ads_total": len(ads),
         "ads_7": sum(1 for _, at in ads if at >= now - 7 * DAY),
         "ads_devices_30": len({d for d, at in ads if at >= since30}),
@@ -349,5 +357,5 @@ def compute(store: Store, include_tests: bool = False, now: int | None = None, d
         "heard": survey["heard"],
         "age": survey["age"],
         "dropped": store.query("select name, count from dropped order by count desc limit 20"),
-        "tests_hidden": 0 if include_tests else store.query("select count(*) from devices where is_test = 1")[0][0],
+        "tests_hidden": 0 if include_tests else store.query(f"select count(*) from devices d where is_test = 1 {app}")[0][0],
     }

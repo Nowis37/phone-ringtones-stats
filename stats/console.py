@@ -37,7 +37,7 @@ LABELS = {
     "onboarding_effect": "Bienvenue : effet essayé",
     "welcome_survey": "Bienvenue : réponses aux deux questions",
     "contact_install_tapped": "Contact : installation lancée",
-    "contact_assignment_completed": "Contact : fiche ouverte",
+    "contact_assignment_completed": "Contact : fiche ouverte (iPhone) ou sonnerie réglée (Android)",
     "screen_viewed": "Écran vu",
     "crash_reported": "Plantage (signalé au lancement suivant)",
     "ad_unavailable": "Pub : pas de pub (création bloquée)",
@@ -53,7 +53,7 @@ LABELS = {
     "qr_shown": "QR code de l'app montré",
     "tiktok_opened": "TikTok : compte ouvert",
     "notification_offered": "Notification : réponse à la carte",
-    "notification_permission": "Notification : réponse d'iOS",
+    "notification_permission": "Notification : réponse à la question du téléphone",
     "notification_opened": "Notification : touchée",
     "notification_switched": "Notification : interrupteur des Réglages",
     "offer_code_opened": "Code d'offre : fenêtre ouverte",
@@ -132,7 +132,7 @@ def chart(daily: list[dict]) -> str:
             f'aria-label="30 derniers jours">{"".join(bars)}</svg>')
 
 
-def render(m: dict, include_tests: bool) -> str:
+def render(m: dict, include_tests: bool, platform: str = "") -> str:
     r = m["retention"]
     cards = [
         ("Appareils", m["devices"]), ("Actifs 24 h", m["active_1"]), ("Actifs 7 j", m["active_7"]),
@@ -148,13 +148,19 @@ def render(m: dict, include_tests: bool) -> str:
     features = [(LABELS.get(n, n), c, d) for n, c, d in m["features"]]
     details = [(LABELS.get(n, n), ", ".join(f"{k} = {v}" for k, v in json.loads(p).items()), c)
                for n, p, c in m["details"]]
-    toggle = ('<a href="?tests=0">Masquer les appareils de test</a>' if include_tests
-              else f'<a href="?tests=1">Inclure les appareils de test ({m["tests_hidden"]} masqués)</a>')
+    def link(text: str, tests: bool, only: str) -> str:
+        return f'<a href="?tests={int(tests)}&amp;platform={only}">{text}</a>'
+
+    toggle = (link("Masquer les appareils de test", False, platform) if include_tests
+              else link(f'Inclure les appareils de test ({m["tests_hidden"]} masqués)', True, platform))
+    apps = " · ".join(f"<b>{name}</b>" if only == platform else link(name, include_tests, only)
+                      for only, name in (("", "Les deux apps"), ("ios", "iPhone"), ("android", "Android")))
     updated = datetime.fromtimestamp(m["now"], UTC).strftime("%d/%m/%Y %H:%M UTC")
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Phone Ringtones · Stats</title>
 <style>{STYLE}</style></head><body><main>
 <h1>Phone Ringtones</h1><p class="sub">Mis à jour {updated} · {toggle}</p>
+<p>{apps}</p>
 <section class="grid">{cards_html}</section>
 <section><h2>Qui revient</h2><div class="grid">{ret}
 <div class="card"><div class="sub">Revenus au moins une fois</div><div class="big">{m["came_back"]}</div>
@@ -173,7 +179,8 @@ def render(m: dict, include_tests: bool) -> str:
 {table(m["sounds"], ["Son", "Écoutes", "Écoutes 30 j", "Appareils", "Favoris", "Sonneries créées"])}</section>
 <section class="card"><h2>Détails, 30 jours</h2>{table(details, ["Événement", "Valeur", "Fois"])}</section>
 <section class="cols">
-<div class="card"><h2>Versions d'iOS</h2>{table(m["os"], ["iOS", "Appareils"])}</div>
+<div class="card"><h2>Versions du système</h2>
+<p class="sub">Un nombre seul : iOS.</p>{table(m["os"], ["Système", "Appareils"])}</div>
 <div class="card"><h2>Pays</h2>{table(m["country"], ["Pays", "Appareils"])}</div>
 <div class="card"><h2>Langues</h2>{table(m["lang"], ["Langue", "Appareils"])}</div>
 <div class="card"><h2>Versions de l'app</h2>{table(m["app"], ["Version", "Appareils"])}</div>

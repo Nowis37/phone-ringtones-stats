@@ -118,7 +118,7 @@ EVENTS: dict[str, dict[str, Any]] = {
     # if answered. Picked from closed lists; the ages never go below 15, so the
     # app never learns that someone is under 13.
     "welcome_survey": {"heard": ("tiktok", "instagram", "youtube", "snapchat", "facebook", "friend",
-                                 "app_store", "web", "other"),
+                                 "app_store", "play_store", "web", "other"),
                        "age": ("under_15", "15_17", "18_24", "25_34", "35_plus")},
     "purchase": {"product": PLANS, "trial": YES_NO, "reason": REASONS},
     # The way to a purchase (1.3): a plan touched, the advantages unfolded, the
